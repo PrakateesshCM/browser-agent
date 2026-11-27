@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "your-agent",
+  "version": "0.0.1",
+  "description": "Tab-scoped browser agent bridge",
+  "permissions": ["debugger","tabs","activeTab","scripting","storage","alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": {"service_worker": "background.js","type": "module"},
+  "action": {"default_popup": "popup.html"},
+  "content_scripts": [{"matches":["<all_urls>"],"js":["content.js"],"run_at":"document_idle"}]
+}

@@ -1,0 +1,20 @@
+[submission]
+track = "T4"
+pitch = "Tab-scoped browser agent with visible guardrails and a hard kill switch."
+
+[agent]
+name = "your-agent"
+version = "0.0.1"
+entrypoint = "src/agent/server.js"
+extension = "src/extension"
+
+[models]
+primary = "deepseek/deepseek-v4-flash:free"
+fallback = "gemini-3.8-flash"
+observation_mode = "dom"
+
+[safety]
+kill_switch = true
+audit_trail = "traces/"
+approval_gates = ["payment", "delete", "submit"]
+max_steps = 40
