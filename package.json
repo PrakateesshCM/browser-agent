@@ -1,0 +1,12 @@
+{
+  "name": "your-agent",
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/agent/server.js",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
