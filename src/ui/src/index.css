@@ -1,4 +1,4 @@
-/* CampusFlow — Premium Tech Editorial */
+/* your-agent — Premium Tech Editorial */
 
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
@@ -119,6 +119,12 @@
   }
   .btn-accent:hover { background: var(--color-accent-hover); box-shadow: 0 6px 20px rgba(67, 56, 202, 0.25); }
 
+  .btn-primary {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--color-ink-2); }
+
   .btn-outline {
     background: transparent;
     color: var(--color-ink-2);
@@ -134,6 +140,18 @@
   }
   .btn-danger:hover { background: #BE123C; animation: none; }
   .btn-danger:disabled { background: var(--color-ink-4); box-shadow: none; animation: none; cursor: not-allowed; }
+
+  .input {
+    width: 100%;
+    background: var(--color-card);
+    border: 1px solid var(--color-rule);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    font-size: var(--text-sm);
+    outline: none;
+    transition: border-color 200ms var(--ease);
+  }
+  .input:focus { border-color: var(--color-accent); }
 
   .card {
     background: var(--color-card);

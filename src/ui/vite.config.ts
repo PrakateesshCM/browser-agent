@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // store/agent.ts imports ../../../shared/protocol (repo root level)
+    fs: { allow: ['../..'] },
     proxy: {
       '/api': 'http://127.0.0.1:8765',
       '/ws': { target: 'ws://127.0.0.1:8765', ws: true },

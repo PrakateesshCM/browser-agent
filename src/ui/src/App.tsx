@@ -84,7 +84,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
       </div>
       
       <div className="flex items-center gap-6">
-        <div className="flex items-center gap-4 num text-[var(--text-xs)] text-[var(--color-ink-3)] border-r border-[var(--color-rule)] pr-6">
+        <div className="flex items-center gap-4 num text-xs text-[var(--color-ink-3)] border-r border-[var(--color-rule)] pr-6">
           <span>Tokens: <b className="text-[var(--color-ink)]">{telemetry.tokens}</b></span>
           <span>Cost: <b className="text-[var(--color-ink)]">{telemetry.cost}</b></span>
         </div>
@@ -101,7 +101,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         <button 
           onClick={handleKill}
           disabled={status === 'KILLED' || status === 'IDLE'}
-          className={`btn px-4 py-2 text-[var(--text-xs)] whitespace-nowrap transition-all ${
+          className={`btn px-4 py-2 text-xs whitespace-nowrap transition-all ${
             confirmKill ? 'bg-[#7f1d1d] text-white border-transparent animate-pulse' : 'btn-danger'
           }`}
         >
@@ -141,10 +141,10 @@ function LeftColumn() {
         <div className="p-5 space-y-4 max-h-[160px] overflow-y-auto scrollbar-thin">
           {messages.length === 0 ? (
             <div>
-              <p className="text-[var(--text-sm)] text-[var(--color-ink-4)] italic mb-3">Enter a goal or try a template.</p>
+              <p className="text-sm text-[var(--color-ink-4)] italic mb-3">Enter a goal or try a template.</p>
               <div className="flex flex-col gap-2">
                 {templates.map(t => (
-                  <button key={t} onClick={() => setInput(t)} className="text-left text-[var(--text-xs)] num text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] hover:underline flex items-center gap-2">
+                  <button key={t} onClick={() => setInput(t)} className="text-left text-xs num text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] hover:underline flex items-center gap-2">
                     <Sparkles size={12} /> {t}
                   </button>
                 ))}
@@ -152,7 +152,7 @@ function LeftColumn() {
             </div>
           ) : (
             messages.map((m, i) => (
-              <div key={i} className="text-[var(--text-sm)] leading-relaxed">
+              <div key={i} className="text-sm leading-relaxed">
                 <span className={`label mr-3 ${m.role === 'user' ? 'label-accent' : 'text-[var(--color-ink)]'}`}>{m.role === 'user' ? 'You' : 'Agent'}</span>
                 <span className="text-[var(--color-ink-2)]">{m.text}</span>
               </div>
@@ -161,7 +161,7 @@ function LeftColumn() {
         </div>
 
         <form onSubmit={handleSubmit} className="p-3 border-t border-[var(--color-rule)] bg-[var(--color-surface-low)] rounded-b-[8px] flex gap-2">
-          <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type a goal..." className="flex-1 bg-[var(--color-card)] border border-[var(--color-rule)] rounded-md px-3 py-2 text-[var(--text-sm)] outline-none focus:border-[var(--color-accent)] transition-colors" disabled={status === 'RUNNING'} />
+          <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type a goal..." className="flex-1 bg-[var(--color-card)] border border-[var(--color-rule)] rounded-md px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] transition-colors" disabled={status === 'RUNNING'} />
           <button type="submit" disabled={!input.trim() || status === 'RUNNING'} className="btn btn-accent px-4 py-2 shrink-0 hover:scale-105 transition-transform"><Send size={16} /></button>
         </form>
       </div>
@@ -186,8 +186,8 @@ function LeftColumn() {
               <motion.div key="actions" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 {trace.map((row) => (
                   <div key={row.n} className="grid grid-cols-12 gap-3 px-3 py-2.5 rounded-md hover:bg-[var(--color-surface-low)] transition-colors group">
-                    <span className="col-span-2 num text-[var(--text-xs)] text-[var(--color-ink-4)] mt-0.5 group-hover:text-[var(--color-ink-3)]">{String(row.n).padStart(2, '0')}</span>
-                    <span className="col-span-8 num text-[var(--text-xs)] text-[var(--color-ink-2)] leading-relaxed">{row.text}</span>
+                    <span className="col-span-2 num text-xs text-[var(--color-ink-4)] mt-0.5 group-hover:text-[var(--color-ink-3)]">{String(row.n).padStart(2, '0')}</span>
+                    <span className="col-span-8 num text-xs text-[var(--color-ink-2)] leading-relaxed">{row.text}</span>
                     <div className="col-span-2 flex justify-end">
                       {row.kind === 'ok' && <CheckCircle2 size={16} className="text-[var(--color-success)]" />}
                       {row.kind === 'warn' && <AlertTriangle size={16} className="text-[var(--color-warn)]" />}
@@ -200,7 +200,7 @@ function LeftColumn() {
               <motion.div key="thoughts" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 {thoughts.map((th) => (
                   <div key={th.n} className="px-4 py-3 border-b border-[var(--color-rule)] last:border-0 hover:bg-[var(--color-surface-low)] transition-colors">
-                    <p className="text-[var(--text-xs)] text-[var(--color-ink-2)] italic leading-relaxed">"{th.text}"</p>
+                    <p className="text-xs text-[var(--color-ink-2)] italic leading-relaxed">"{th.text}"</p>
                   </div>
                 ))}
               </motion.div>
@@ -226,8 +226,8 @@ function CenterColumn() {
               <div className="w-10 h-10 rounded-full bg-[var(--color-accent)] flex items-center justify-center shrink-0"><AlertTriangle size={20} className="text-white" /></div>
               <div>
                 <p className="label label-accent mb-1">Human Authorization Required</p>
-                <p className="text-[var(--text-base)] font-medium font-display">{pendingApproval.title}</p>
-                <p className="num text-[var(--text-xs)] text-[var(--color-ink-3)]">{pendingApproval.detail}</p>
+                <p className="text-base font-medium font-display">{pendingApproval.title}</p>
+                <p className="num text-xs text-[var(--color-ink-3)]">{pendingApproval.detail}</p>
               </div>
             </div>
             <div className="flex gap-3">
@@ -246,7 +246,7 @@ function CenterColumn() {
             <div className="w-3 h-3 rounded-full bg-[var(--color-rule)]" />
           </div>
           <div className="flex-1 bg-[var(--color-card)] border border-[var(--color-rule)] rounded-md px-4 py-2 flex items-center justify-center">
-            <span className="label num text-[var(--text-xs)] text-[var(--color-ink-3)] tracking-wider">{armedTab || 'about:blank'}</span>
+            <span className="label num text-xs text-[var(--color-ink-3)] tracking-wider">{armedTab || 'about:blank'}</span>
           </div>
           <MoreHorizontal size={20} className="text-[var(--color-ink-3)]" />
         </div>
@@ -258,16 +258,16 @@ function CenterColumn() {
               <Monitor size={56} className="text-[var(--color-ink-4)] animate-pulse" />
             </div>
             <h3 className="font-display text-3xl font-semibold mb-3">Awaiting Visual Stream</h3>
-            <p className="label">CDP Connection Active · Latency 12ms</p>
+            <p className="label">{armedTab ? 'Tab armed' : 'No tab armed'}</p>
           </div>
         </div>
         
         <div className="px-5 py-5 border-t border-[var(--color-rule)] bg-[var(--color-card)]">
           <div className="flex items-center justify-between mb-3">
-            <span className="label text-[var(--text-sm)]">Current Execution Node</span>
+            <span className="label text-sm">Current Execution Node</span>
             <span className={`label ${status === 'RUNNING' ? 'text-[var(--color-success)]' : status === 'KILLED' ? 'text-[var(--color-danger)]' : 'text-[var(--color-ink-3)]'}`}>{status}</span>
           </div>
-          <p className="num text-[var(--text-lg)] text-[var(--color-ink)] leading-relaxed bg-[var(--color-surface-low)] p-4 rounded-md border border-[var(--color-rule)] shadow-inner">{currentAction}</p>
+          <p className="num text-lg text-[var(--color-ink)] leading-relaxed bg-[var(--color-surface-low)] p-4 rounded-md border border-[var(--color-rule)] shadow-inner">{currentAction}</p>
         </div>
       </div>
     </div>
@@ -288,11 +288,11 @@ function SettingsModal({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
         </div>
         <div className="p-6 space-y-4">
           <div>
-            <label className="label block mb-1">Gemini API Key</label>
+            <label className="label block mb-1">Gemini API Key (not wired yet)</label>
             <input type="password" value={settings.geminiKey} onChange={e => updateSettings({ geminiKey: e.target.value })} className="input" placeholder="AIzaSy..." />
           </div>
           <div>
-            <label className="label block mb-1">Keenable API Key</label>
+            <label className="label block mb-1">Keenable API Key (not wired yet)</label>
             <input type="password" value={settings.keenableKey} onChange={e => updateSettings({ keenableKey: e.target.value })} className="input" placeholder="kn_..." />
           </div>
           <div>
