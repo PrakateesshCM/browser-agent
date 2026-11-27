@@ -1,16 +1,15 @@
 [submission]
 track = "T4"
-pitch = "Tab-scoped browser agent with visible guardrails and a hard kill switch."
+pitch = "Hybrid Solari + Keenable browser agent with live visual monitoring, code-enforced guardrails, and a hard kill switch."
 
 [agent]
-name = "your-agent"
+name = "sentinel-browser"
 version = "0.0.1"
 entrypoint = "src/agent/server.js"
-extension = "src/extension"
 
 [models]
 primary = "deepseek/deepseek-v4-flash:free"
-fallback = "gemini-3.8-flash"
+fallback = "gemini-2.5-flash"
 observation_mode = "dom"
 
 [safety]

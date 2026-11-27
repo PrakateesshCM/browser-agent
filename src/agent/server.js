@@ -1,18 +1,25 @@
 import { WebSocketServer } from 'ws';
 import { MessageTypes, createInitialState } from '../shared/protocol.js';
 import { runAgentLoop } from './loop.js';
+import { createBrowserSession } from './solari.js';
+import { createKeenable } from './keenable.js';
 import 'dotenv/config';
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const PORT = Number(process.env.PORT ?? 8765);
 const HOST = process.env.HOST ?? '127.0.0.1';
+
+if (!LOOPBACK_HOSTS.has(HOST)) {
+  throw new Error(`Refusing to bind to non-loopback host "${HOST}". Use 127.0.0.1, localhost, or ::1.`);
+}
+
 const wss = new WebSocketServer({ host: HOST, port: PORT });
 
 let uiClient = null;
-let extClient = null;
 let state = createInitialState();
 let approvalResolver = null; // Holds the resolve function for the loop
 let runId = 0;               // Identifies the current run; older loops become stale
-let armedTab = null;         // Survives run resets; set by the extension
+let activeToolbox = null;    // The current run's browser + web tools, so STOP can close it
 
 function broadcastState() {
   if (uiClient && uiClient.readyState === 1) {
@@ -25,35 +32,31 @@ export function updateState(updates) {
   broadcastState();
 }
 
-export function sendToExtension(msg) {
-  return new Promise((resolve, reject) => {
-    if (!extClient || extClient.readyState !== 1) {
-      return reject(new Error('Extension not connected'));
-    }
-    const client = extClient;
-    const id = Date.now().toString() + Math.random().toString(36).slice(2, 8);
-    const payload = { ...msg, id };
-
-    let timer = null;
-    const handler = (data) => {
+// One Solari cloud browser + Keenable client per run.
+function createToolbox() {
+  const browser = createBrowserSession();
+  const keenable = createKeenable();
+  return {
+    async execute(name, args) {
       try {
-        const reply = JSON.parse(data);
-        if (reply.id === id) {
-          clearTimeout(timer);
-          client.off('message', handler);
-          resolve(reply);
+        switch (name) {
+          case 'snapshot':      return await browser.snapshot();
+          case 'click':         return await browser.click(args.ref);
+          case 'type':          return await browser.type(args.ref, args.text);
+          case 'press_key':     return await browser.pressKey(args.key);
+          case 'select_option': return await browser.selectOption(args.ref, args.value);
+          case 'navigate':      return await browser.navigate(args.url);
+          case 'scroll':        return await browser.scroll(args.dy);
+          case 'web_search':    return await keenable.search(args.query, { site: args.site, maxResults: args.max_results });
+          case 'read_page':     return await keenable.readPage(args.url, args.prompt);
+          default:              return { error: `Unknown tool: ${name}` };
         }
-      } catch (e) {}
-    };
-
-    client.on('message', handler);
-    client.send(JSON.stringify(payload));
-
-    timer = setTimeout(() => {
-      client.off('message', handler);
-      reject(new Error('Extension timeout'));
-    }, 10000);
-  });
+      } catch (e) {
+        return { error: e.message, fatal: Boolean(e.fatal) };
+      }
+    },
+    close: () => browser.close(),
+  };
 }
 
 function rejectPendingApproval() {
@@ -63,10 +66,9 @@ function rejectPendingApproval() {
 function startRun(goal, maxSteps) {
   const myRun = ++runId;
 
-  // Reset state for the new run, but keep the armed tab
+  // Reset state for the new run
   state = {
     ...createInitialState(),
-    armedTab,
     status: 'RUNNING',
     messages: [{ role: 'user', text: goal }]
   };
@@ -79,8 +81,12 @@ function startRun(goal, maxSteps) {
   const isKilled = () => myRun !== runId || state.status === 'KILLED';
   const getApprovalPromise = () => new Promise((resolve) => { approvalResolver = resolve; });
 
-  runAgentLoop(goal, scopedUpdate, sendToExtension, getApprovalPromise, isKilled, { maxSteps })
-    .catch((e) => scopedUpdate({ status: 'ERROR', currentAction: e.message }));
+  const toolbox = createToolbox();
+  activeToolbox = toolbox;
+
+  runAgentLoop(goal, scopedUpdate, toolbox, getApprovalPromise, isKilled, { maxSteps })
+    .catch((e) => scopedUpdate({ status: 'ERROR', currentAction: e.message }))
+    .finally(() => { if (activeToolbox === toolbox) activeToolbox = null; });
 }
 
 wss.on('connection', (ws) => {
@@ -88,39 +94,13 @@ wss.on('connection', (ws) => {
     let msg;
     try {
       msg = JSON.parse(raw.toString());
-    } catch (e) {
+    } catch {
       return; // ignore malformed JSON
     }
 
     if (msg.type === MessageTypes.HELLO) {
       if (msg.role === 'ui') { uiClient = ws; broadcastState(); }
-      if (msg.role === 'extension') { extClient = ws; }
       return;
-    }
-
-    // ── Messages from the extension ──
-    if (ws === extClient) {
-      if (msg.type === 'tab_armed') {
-        armedTab = msg.url || String(msg.tabId);
-        updateState({ armedTab });
-        return;
-      }
-      if (msg.type === 'tab_disarmed') {
-        armedTab = null;
-        updateState({ armedTab: null });
-        // If the tab was lost mid-run (closed, debugger detached, replaced), stop the run.
-        if (msg.reason !== 'backend_kill' && (state.status === 'RUNNING' || state.status === 'PAUSED')) {
-          updateState({
-            status: 'KILLED',
-            phase: 'DONE',
-            currentAction: `Tab disarmed (${msg.reason}). Run stopped.`,
-            pendingApproval: null
-          });
-          rejectPendingApproval();
-        }
-        return;
-      }
-      return; // replies and pings are handled elsewhere or ignored
     }
 
     // ── Messages from the UI ──
@@ -130,9 +110,9 @@ wss.on('connection', (ws) => {
         if (state.status === 'RUNNING' || state.status === 'PAUSED') return;
         if (typeof msg.goal !== 'string' || !msg.goal.trim()) return;
 
-        // Agent acts only on an armed tab (mock mode may run without one)
-        if (!armedTab && process.env.MOCK_LLM !== 'true') {
-          updateState({ currentAction: 'No armed tab. Open the extension popup and click "Arm this tab".' });
+        // Real runs need a Solari key. MOCK_LLM=true allows a UI-only demo with a fake browser.
+        if (!process.env.SOLARI_API_KEY && process.env.MOCK_LLM !== 'true') {
+          updateState({ currentAction: 'SOLARI_API_KEY is not set in .env. Set it, or use MOCK_LLM=true for a UI-only demo.' });
           return;
         }
 
@@ -142,9 +122,8 @@ wss.on('connection', (ws) => {
 
       if (msg.type === MessageTypes.STOP_AGENT) {
         updateState({ status: 'KILLED', phase: 'DONE', currentAction: 'Killed by user', pendingApproval: null });
-        if (extClient && extClient.readyState === 1) {
-          extClient.send(JSON.stringify({ type: MessageTypes.EXT_DISARM }));
-        }
+        // Hard stop: close the cloud browser right now, even if the loop is mid-call.
+        if (activeToolbox) activeToolbox.close().catch(() => {});
         rejectPendingApproval();
       }
 
@@ -160,11 +139,6 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     if (ws === uiClient) uiClient = null;
-    if (ws === extClient) {
-      extClient = null;
-      armedTab = null;
-      updateState({ armedTab: null });
-    }
   });
 });
 

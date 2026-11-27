@@ -1,25 +1,7 @@
-# your-agent
+# Sentinel Browser
 
-Tab-scoped browser agent with visible guardrails and a hard kill switch.
+Hybrid Solari + Keenable browser agent with live visual monitoring, code-enforced guardrails, a hard kill switch, and JSONL audit trails.
 
-- Track: Browser Agent (T4)
-- Demo task: TODO
-- Autonomy: runs observe-decide-act loop; human approves irreversible actions.
-
-## Run
-
-    npm install
-    cp .env.example .env
-    npm run dev
-
-Load src/extension/ in chrome://extensions (Developer mode).
-Open a page, click the extension, then click Arm this tab.
-
-## Honest limits
-
-- Only armed tabs; agent cannot self-arm.
-- Requires logged-in session (no login automation by design).
-- Chrome only; canvas/iframe not handled yet.
-- Free-tier rate limits apply.
-
-See AGENT.md, SAFETY.md, traces/, tests/.
+- **Track:** Browser Agent (T4)
+- **Demo task:** Autonomous multi-site web research and interactive browser workflows (e.g., comparing live broadband plans, navigating checkout/application flows, and pausing at irreversible actions for human approval).
+- **Autonomy:** Runs an observe-decide-act loop combining fast public web lookup (Keenable) with a cloud browser (Solari). Human approval is enforced in code before payments, deletions, or final submissions.

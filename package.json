@@ -1,5 +1,5 @@
 {
-  "name": "your-agent",
+  "name": "sentinel-browser",
   "version": "0.0.1",
   "type": "module",
   "scripts": {
@@ -7,9 +7,10 @@
     "dev:agent": "node --watch src/agent/server.js",
     "dev:ui": "cd src/ui && npm run dev",
     "build": "cd src/ui && npm run build",
-    "test": "node --test tests/"
+    "test": "node --test \"tests/*.test.js\""
   },
   "dependencies": {
+    "@solarisdk/browser": "^0.5.5",
     "dotenv": "^18.0.10",
     "openai": "^7.65.0",
     "ws": "^8.18.0"
