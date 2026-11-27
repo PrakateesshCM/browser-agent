@@ -10,7 +10,7 @@ const wss = new WebSocketServer({ host: HOST, port: PORT });
 let uiClient = null;
 let extClient = null;
 let state = createInitialState();
-let approvalResolver = null; // Holds the resolve function for the loop
+let approvalResolver = null; 
 
 function broadcastState() {
   if (uiClient && uiClient.readyState === 1) {
@@ -18,8 +18,13 @@ function broadcastState() {
   }
 }
 
+// FIXED: Now supports functional updates like updateState(prev => ...)
 export function updateState(updates) {
-  state = { ...state, ...updates };
+  if (typeof updates === 'function') {
+    state = updates(state);
+  } else {
+    state = { ...state, ...updates };
+  }
   broadcastState();
 }
 
@@ -62,19 +67,17 @@ wss.on('connection', (ws) => {
 
     if (ws === uiClient) {
       if (msg.type === MessageTypes.START_AGENT) {
-        // Reset state
         state = { ...createInitialState(), status: 'RUNNING', messages: [{ role: 'user', text: msg.goal }] };
         broadcastState();
         
-        // Start loop
         const getApprovalPromise = () => new Promise((resolve) => { approvalResolver = resolve; });
         runAgentLoop(msg.goal, updateState, sendToExtension, getApprovalPromise);
       }
       
       if (msg.type === MessageTypes.STOP_AGENT) {
-        updateState({ status: 'KILLED', phase: 'DONE', currentAction: 'Killed by user' });
+        updateState({ status: 'KILLED', phase: 'DONE', currentAction: 'Killed by user', pendingApproval: null });
         if (extClient) extClient.send(JSON.stringify({ type: MessageTypes.EXT_DISARM }));
-        if (approvalResolver) { approvalResolver(false); approvalResolver = null; } // Reject pending approval
+        if (approvalResolver) { approvalResolver(false); approvalResolver = null; }
       }
 
       if (msg.type === MessageTypes.APPROVE_ACTION) {
@@ -85,11 +88,6 @@ wss.on('connection', (ws) => {
         if (approvalResolver) { approvalResolver(false); approvalResolver = null; }
       }
     }
-  });
-
-  ws.on('close', () => {
-    if (ws === uiClient) uiClient = null;
-    if (ws === extClient) extClient = null;
   });
 });
 

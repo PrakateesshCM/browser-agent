@@ -2,6 +2,33 @@ export const TOOLS = [
   {
     type: "function",
     function: {
+      name: "keenable_search",
+      description: "Search the web for information, products, or services.",
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string", description: "The search query" } },
+        required: ["query"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "keenable_fetch",
+      description: "Fetch a webpage and extract specific data using an LLM prompt.",
+      parameters: {
+        type: "object",
+        properties: { 
+          url: { type: "string", description: "The URL to fetch" },
+          prompt: { type: "string", description: "What to extract from the page" }
+        },
+        required: ["url", "prompt"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
       name: "snapshot",
       description: "Get a compressed accessibility tree of the current page to see what is clickable.",
       parameters: { type: "object", properties: {} }
@@ -22,23 +49,8 @@ export const TOOLS = [
   {
     type: "function",
     function: {
-      name: "type",
-      description: "Type text into an input field.",
-      parameters: {
-        type: "object",
-        properties: { 
-          ref: { type: "string", description: "The ref ID of the input field" },
-          text: { type: "string", description: "The text to type" }
-        },
-        required: ["ref", "text"]
-      }
-    }
-  },
-  {
-    type: "function",
-    function: {
       name: "request_approval",
-      description: "Pause and ask the human for permission before doing something irreversible (like paying, submitting, or deleting).",
+      description: "Pause and ask the human for permission before doing something irreversible.",
       parameters: {
         type: "object",
         properties: { 

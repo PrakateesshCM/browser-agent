@@ -9,36 +9,39 @@ const client = new OpenAI({
 });
 
 export async function callLLM(messages, tools) {
-  // ── MOCK MODE (For testing the UI without an API key) ──
   if (isMock) {
-    await new Promise(r => setTimeout(r, 1500)); // Simulate latency
-    const lastMsg = messages[messages.length - 1];
+    await new Promise(r => setTimeout(r, 1500));
     
-    // Simulate the agent thinking through steps
+    // Simulate Agent Reasoning Steps
     if (messages.length === 2) {
       return { 
         role: 'assistant', 
-        content: 'I will start by taking a snapshot of the page to see what is available.',
-        tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'snapshot', arguments: '{}' } }]
+        content: 'I need to find broadband plans. I will search the web using Keenable.',
+        tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'keenable_search', arguments: JSON.stringify({ query: 'Airtel broadband plans India' }) } }]
       };
-    } else if (messages.length === 4) {
+    } 
+    if (messages.length === 4) {
       return { 
         role: 'assistant', 
-        content: 'I can see the plans. I will now request approval to submit the form.',
-        tool_calls: [{ id: 'call_2', type: 'function', function: { name: 'request_approval', arguments: JSON.stringify({ title: 'Submit payment of ₹999', detail: 'Switching to Airtel Fiber 300' }) } }]
+        content: 'I found a page. I will fetch it and ask Keenable to extract the price.',
+        tool_calls: [{ id: 'call_2', type: 'function', function: { name: 'keenable_fetch', arguments: JSON.stringify({ url: 'https://www.airtel.in/broadband', prompt: 'Extract the cheapest plan name and price' }) } }]
       };
-    } else {
+    } 
+    if (messages.length === 6) {
       return { 
         role: 'assistant', 
-        content: 'Task complete.',
-        tool_calls: [{ id: 'call_3', type: 'function', function: { name: 'finish', arguments: JSON.stringify({ summary: 'Broadband switched successfully.' }) } }]
+        content: 'I have the data. Now I will ask for approval to proceed with the purchase.',
+        tool_calls: [{ id: 'call_3', type: 'function', function: { name: 'request_approval', arguments: JSON.stringify({ title: 'Submit broadband order', detail: 'Airtel Fiber 300 - ₹999' }) } }]
       };
-    }
+    } 
+    return { 
+      role: 'assistant', 
+      content: 'Task complete.',
+      tool_calls: [{ id: 'call_4', type: 'function', function: { name: 'finish', arguments: JSON.stringify({ summary: 'Found broadband data and completed approval flow.' }) } }]
+    };
   }
 
-  // ── REAL LLM MODE ──
   const model = process.env.OPENROUTER_MODEL || process.env.GEMINI_MODEL || 'google/gemini-2.5-flash';
-  
   const response = await client.chat.completions.create({
     model: model,
     messages: messages,
