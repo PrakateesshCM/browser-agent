@@ -1,0 +1,157 @@
+/* CampusFlow — Premium Tech Editorial */
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@import 'tailwindcss';
+
+@theme {
+  /* ── Surfaces ── */
+  --color-surface:        #FAFAFA;
+  --color-surface-low:    #F4F4F5;
+  --color-surface-high:   #E4E4E7;
+  --color-card:           #FFFFFF;
+
+  /* ── Ink ── */
+  --color-ink:            #09090B;
+  --color-ink-2:          #27272A;
+  --color-ink-3:          #71717A;
+  --color-ink-4:          #A1A1AA;
+
+  /* ── Border ── */
+  --color-rule:           #E4E4E7;
+  --color-rule-strong:    #18181B;
+
+  /* ── Accent — Premium Indigo ── */
+  --color-accent:         #4338CA;
+  --color-accent-hover:   #3730A3;
+  --color-accent-soft:    #EEF2FF;
+  --color-accent-line:    #4338CA40;
+  
+  /* ── Semantic ── */
+  --color-success:        #059669;
+  --color-warn:           #D97706;
+  --color-danger:         #E11D48;
+
+  /* ── Type ── */
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-body:    'Inter', system-ui, sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Refined Type scale */
+  --text-label:  0.7rem;
+  --text-xs:     0.75rem;
+  --text-sm:     0.85rem;
+  --text-base:   0.95rem;
+  --text-lg:     1.1rem;
+  --text-xl:     1.4rem;
+  --text-2xl:    1.8rem;
+  --text-3xl:    2.4rem;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    color: var(--color-ink);
+    background: var(--color-surface);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100vh;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  h1 { font-size: var(--text-2xl); }
+  
+  ::selection { background: var(--color-accent); color: #fff; }
+}
+
+@layer components {
+  .label {
+    font-family: var(--font-body);
+    font-size: var(--text-label);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+    line-height: 1.2;
+  }
+  .label-accent { color: var(--color-accent); }
+  .label-danger { color: var(--color-danger); }
+
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  .section-rule {
+    display: inline-block;
+    width: 24px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--color-accent) 0%, var(--color-accent-line) 100%);
+  }
+
+  /* Premium Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    padding: 0.75rem 1.5rem;
+    border-radius: 4px;
+    transition: all 200ms var(--ease);
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+
+  .btn-accent {
+    background: var(--color-accent);
+    color: #fff;
+    box-shadow: 0 4px 14px 0 rgba(67, 56, 202, 0.15);
+  }
+  .btn-accent:hover { background: var(--color-accent-hover); box-shadow: 0 6px 20px rgba(67, 56, 202, 0.25); }
+
+  .btn-outline {
+    background: transparent;
+    color: var(--color-ink-2);
+    border-color: var(--color-rule-strong);
+  }
+  .btn-outline:hover { background: var(--color-surface-low); }
+
+  .btn-danger {
+    background: var(--color-danger);
+    color: #fff;
+    box-shadow: 0 4px 14px 0 rgba(225, 29, 72, 0.15);
+    animation: pulse-danger 2s infinite;
+  }
+  .btn-danger:hover { background: #BE123C; animation: none; }
+  .btn-danger:disabled { background: var(--color-ink-4); box-shadow: none; animation: none; cursor: not-allowed; }
+
+  .card {
+    background: var(--color-card);
+    border: 1px solid var(--color-rule);
+    border-radius: 8px;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
+  }
+
+  /* Animations */
+  @keyframes pulse-danger {
+    0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.4); }
+    70% { box-shadow: 0 0 0 10px rgba(225, 29, 72, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.85); }
+  }
+  .animate-pulse-dot { animation: pulse-dot 2s infinite ease-in-out; }
+}

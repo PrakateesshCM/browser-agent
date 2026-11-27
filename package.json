@@ -3,10 +3,18 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/agent/server.js",
+    "dev": "concurrently -n agent,ui -c green,blue \"npm:dev:agent\" \"npm:dev:ui\"",
+    "dev:agent": "node --watch src/agent/server.js",
+    "dev:ui": "cd src/ui && npm run dev",
+    "build": "cd src/ui && npm run build",
     "test": "node --test tests/"
   },
   "dependencies": {
+    "dotenv": "^18.0.10",
+    "openai": "^7.65.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
   }
 }
