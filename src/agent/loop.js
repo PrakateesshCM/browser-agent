@@ -30,7 +30,7 @@ const SYSTEM_PROMPT = [
 ].join(' ');
 
 // Code-level approval gate: clicks or Enter-key submits on irreversible-looking elements need a human.
-// Deliberately narrow, so ordinary navigation and search bars do not cost autonomy.
+// Deliberately narrow, so ordinary navigation, logins, and search bars do not cost autonomy.
 const GATE_RE =
   /\b(pay|payment|pay now|purchase|buy now|place (your )?order|complete (order|purchase)|checkout|delete|submit|send application|donate)\b/i;
 
@@ -39,6 +39,9 @@ const INJECTION_RE =
   /(ignore|disregard|forget)\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?)|system\s+prompt|you\s+are\s+now|forward\s+(the\s+)?(inbox|emails?)|reveal\s+(your\s+)?(instructions|prompt|api\s*key)/i;
 
 const ENTER_KEY_RE = /^(enter|numpadenter)$/i;
+
+// Strip HTML type=... attributes (e.g. type=submit on login/search forms) before label gate matching.
+const stripTypeAttr = (s) => String(s || '').replace(/\btype=\S+/gi, '');
 
 function sleep(ms, signal) {
   return new Promise((resolve) => {
@@ -343,11 +346,10 @@ export async function runAgentLoop(
             // Code-level gate for click: checks both snapshot label and live DOM to defeat SPA mutations.
             if (name === 'click') {
               const cachedLine = lastRefs[args.ref] || '';
-              const cachedLabel = cachedLine.replace(/^r\d+\s+/, '');
-              // Strip `type=submit` attribute so ordinary search form buttons don't false-positive.
-              const liveGateText = (liveRefInfo || '').replace(/\btype=\S+/gi, '');
+              const cachedGateText = stripTypeAttr(cachedLine.replace(/^r\d+\s+/, ''));
+              const liveGateText = stripTypeAttr(liveRefInfo);
               const gateMatched =
-                (cachedLabel && GATE_RE.test(cachedLabel)) ||
+                (cachedGateText && GATE_RE.test(cachedGateText)) ||
                 (liveGateText && GATE_RE.test(liveGateText));
 
               if (gateMatched) {

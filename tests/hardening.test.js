@@ -47,6 +47,101 @@ function waitForServerReady(child, timeoutMs = 5000) {
   });
 }
 
+test('approval-gate allows ordinary type=submit Login button but still blocks Submit Order', async () => {
+  const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-submit-attr-'));
+  const state = {};
+  const executed = [];
+  let approvalCalls = 0;
+  let turn = 0;
+
+  const stubLLM = async () => {
+    turn++;
+    if (turn === 1) {
+      return {
+        model: 'stub',
+        usage: { total_tokens: 30 },
+        message: {
+          role: 'assistant',
+          content: 'Taking snapshot of login and checkout controls',
+          tool_calls: [{ id: 'c1', type: 'function', function: { name: 'snapshot', arguments: '{}' } }],
+        },
+      };
+    }
+    if (turn === 2) {
+      return {
+        model: 'stub',
+        usage: { total_tokens: 30 },
+        message: {
+          role: 'assistant',
+          content: 'Clicking Login button',
+          tool_calls: [{ id: 'c2', type: 'function', function: { name: 'click', arguments: JSON.stringify({ ref: 'r1' }) } }],
+        },
+      };
+    }
+    return {
+      model: 'stub',
+      usage: { total_tokens: 30 },
+      message: {
+        role: 'assistant',
+        content: 'Clicking Submit Order button',
+        tool_calls: [{ id: 'c3', type: 'function', function: { name: 'click', arguments: JSON.stringify({ ref: 'r2' }) } }],
+      },
+    };
+  };
+
+  const toolbox = {
+    async execute(name, args) {
+      executed.push({ name, args });
+      if (name === 'snapshot') {
+        return {
+          ok: true,
+          url: 'https://www.saucedemo.com/',
+          title: 'Swag Labs',
+          scroll: '0/0',
+          elements: 'r1 input "Login" type=submit\nr2 input "Submit Order" type=submit',
+          textSnippet: 'Login form',
+        };
+      }
+      return { ok: true, clicked: args.ref, url: 'https://www.saucedemo.com/inventory.html' };
+    },
+    async inspectRef(ref) {
+      if (ref === 'r1') return 'input "Login" type=submit';
+      if (ref === 'r2') return 'input "Submit Order" type=submit';
+      return null;
+    },
+    async close() {},
+  };
+
+  try {
+    await runAgentLoop(
+      'Log in then submit order',
+      (u) => Object.assign(state, u),
+      toolbox,
+      async () => {
+        approvalCalls++;
+        return false;
+      },
+      () => false,
+      { callLLM: stubLLM, traceDir }
+    );
+
+    assert.equal(
+      executed.some((e) => e.name === 'click' && e.args.ref === 'r1'),
+      true,
+      'Login input with type=submit must not false-positive'
+    );
+    assert.equal(
+      executed.some((e) => e.name === 'click' && e.args.ref === 'r2'),
+      false,
+      'Submit Order button must be blocked when denied'
+    );
+    assert.equal(approvalCalls, 1, 'Expected approval prompt only for Submit Order');
+    assert.equal(state.status, 'KILLED');
+  } finally {
+    fs.rmSync(traceDir, { recursive: true, force: true });
+  }
+});
+
 test('approval-gate catches SPA button mutation via live DOM inspection', async () => {
   const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-spa-gate-'));
   const state = {};
@@ -126,7 +221,14 @@ test('approval-gate blocks Enter key on sensitive form but allows Enter on searc
   const state = {};
   const executed = [];
   let approvalCalls = 0;
-  let activeEl = { tag: 'input', role: 'textbox', label: 'Search products', inForm: true, submitLabel: 'Search', summary: 'textbox "Search products" form_submit="Search"' };
+  let activeEl = {
+    tag: 'input',
+    role: 'textbox',
+    label: 'Search products',
+    inForm: true,
+    submitLabel: 'Search',
+    summary: 'textbox "Search products" form_submit="Search"',
+  };
   let turn = 0;
 
   const stubLLM = async () => {
@@ -143,7 +245,14 @@ test('approval-gate blocks Enter key on sensitive form but allows Enter on searc
       };
     }
     // Now focus moves into a checkout form
-    activeEl = { tag: 'input', role: 'textbox', label: 'Cardholder Name', inForm: true, submitLabel: 'Pay Now', summary: 'textbox "Cardholder Name" form_submit="Pay Now"' };
+    activeEl = {
+      tag: 'input',
+      role: 'textbox',
+      label: 'Cardholder Name',
+      inForm: true,
+      submitLabel: 'Pay Now',
+      summary: 'textbox "Cardholder Name" form_submit="Pay Now"',
+    };
     return {
       model: 'stub',
       usage: { total_tokens: 30 },

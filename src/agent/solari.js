@@ -5,6 +5,7 @@ const ACTION_TIMEOUT = 8000;
 const NAV_TIMEOUT = 20000;
 const MAX_TEXT = 2000;
 const MAX_SCROLL = 5000;
+const POPUP_GRACE_MS = 200;
 
 const PRIVATE_HOST_RE =
   /^(localhost|.+\.localhost|.+\.local|127\.(?:\d{1,3}\.){2}\d{1,3}|10\.(?:\d{1,3}\.){2}\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|0\.(?:\d{1,3}\.){2}\d{1,3}|\[::1\]|\[::\]|\[::ffff:.*\]|\[f[cd][0-9a-f]{2}:.*\]|\[fe[89ab][0-9a-f]:.*\])$/i;
@@ -78,9 +79,14 @@ function pageSnapshot() {
     el.setAttribute('data-agent-ref', ref);
 
     const role = el.getAttribute('role') || el.tagName.toLowerCase();
+    const buttonInputValue =
+      el.tagName === 'INPUT' && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')
+        ? (el.value || '').trim()
+        : '';
     const label = (
       el.getAttribute('aria-label') ||
       (el.innerText || '').trim() ||
+      buttonInputValue ||
       el.getAttribute('placeholder') ||
       el.getAttribute('name') ||
       el.getAttribute('title') ||
@@ -94,7 +100,12 @@ function pageSnapshot() {
     if (el.disabled) extra += ' disabled';
     if (el.checked) extra += ' checked';
     if (el.tagName === 'A') extra += ' href=' + (el.getAttribute('href') || '').slice(0, 60);
-    if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'password' && el.value) {
+    if (
+      (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') &&
+      el.type !== 'password' &&
+      !buttonInputValue &&
+      el.value
+    ) {
       extra += ' value="' + el.value.slice(0, 30) + '"';
     }
     if (el.tagName === 'SELECT') {
@@ -163,6 +174,8 @@ export function createBrowserSession({ signal } = {}) {
   let browser = null;
   let page = null;
   const pages = [];
+  const handledPopups = new WeakSet();
+  let pendingPopup = null;
   let starting = null;
   let closed = false;
 
@@ -174,21 +187,37 @@ export function createBrowserSession({ signal } = {}) {
     return closed || Boolean(signal?.aborted);
   }
 
+  async function settle(p) {
+    await p.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+  }
+
   function attachPage(p) {
     if (!pages.includes(p)) pages.push(p);
-    p.on('popup', async (popup) => {
-      if (isStopped()) {
-        await popup.close().catch(() => {});
-        return;
-      }
-      await popup.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
-      const popupUrl = popup.url();
-      if (popupUrl !== 'about:blank' && !validatePublicUrl(popupUrl).ok) {
-        await popup.close().catch(() => {});
-        return;
-      }
-      attachPage(popup);
-      page = popup;
+    p.on('popup', (popup) => {
+      if (handledPopups.has(popup)) return;
+      handledPopups.add(popup);
+      const task = (async () => {
+        if (isStopped()) {
+          await popup.close().catch(() => {});
+          return { closed: true };
+        }
+        await settle(popup);
+        const popupUrl = popup.url();
+        if (popupUrl !== 'about:blank') {
+          const check = validatePublicUrl(popupUrl);
+          if (!check.ok) {
+            await popup.close().catch(() => {});
+            return { blockedUrl: popupUrl, error: check.error };
+          }
+        }
+        attachPage(popup);
+        page = popup;
+        return { popup };
+      })();
+      pendingPopup = task;
+      task.finally(() => {
+        if (pendingPopup === task) pendingPopup = null;
+      });
     });
     p.on('close', () => {
       const idx = pages.indexOf(p);
@@ -197,6 +226,44 @@ export function createBrowserSession({ signal } = {}) {
         page = pages[pages.length - 1] || null;
       }
     });
+  }
+
+  // Runs an interactive action while catching target="_blank" / window.open popups cleanly.
+  async function runWithPopupTracking(p, action) {
+    let sawPopup = false;
+    let wakePopup = null;
+    const popupWait = new Promise((resolve) => {
+      wakePopup = resolve;
+    });
+    const onPopup = () => {
+      sawPopup = true;
+      wakePopup?.();
+    };
+
+    p.on('popup', onPopup);
+    try {
+      await action();
+      if (!sawPopup && !pendingPopup) {
+        await Promise.race([popupWait, new Promise((r) => setTimeout(r, POPUP_GRACE_MS))]);
+      }
+    } finally {
+      p.off('popup', onPopup);
+    }
+
+    if (pendingPopup) {
+      const popRes = await pendingPopup;
+      if (popRes?.blockedUrl) {
+        throw new Error(`Blocked popup (${popRes.blockedUrl}): ${popRes.error}`);
+      }
+      if (popRes?.popup) {
+        return popRes.popup;
+      }
+    }
+
+    const active = page || p;
+    await settle(active);
+    await guardUrl(active);
+    return active;
   }
 
   async function ensurePage() {
@@ -241,10 +308,6 @@ export function createBrowserSession({ signal } = {}) {
     throw new Error(`Blocked page (${url}): ${check.error} Returned to a blank page.`);
   }
 
-  async function settle(p) {
-    await p.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
-  }
-
   async function takeShot(p) {
     if (isStopped()) return null;
     try {
@@ -287,10 +350,12 @@ export function createBrowserSession({ signal } = {}) {
         return await loc.first().evaluate(
           (el) => {
             const role = el.getAttribute('role') || el.tagName.toLowerCase();
+            const type = el.getAttribute('type') || '';
+            const safeVal = type.toLowerCase() === 'password' ? '' : el.value || '';
             const label = (
               el.getAttribute('aria-label') ||
               (el.innerText || '').trim() ||
-              el.value ||
+              safeVal ||
               el.getAttribute('placeholder') ||
               el.getAttribute('name') ||
               el.getAttribute('title') ||
@@ -298,7 +363,6 @@ export function createBrowserSession({ signal } = {}) {
             )
               .replace(/\s+/g, ' ')
               .slice(0, 100);
-            const type = el.getAttribute('type') || '';
             const form = el.closest ? el.closest('form') : null;
             let formHint = '';
             if (form && (type === 'submit' || (el.tagName === 'BUTTON' && (!type || type === 'submit')))) {
@@ -375,10 +439,7 @@ export function createBrowserSession({ signal } = {}) {
       const p = await ensurePage();
       const loc = p.locator(`[data-agent-ref="${ref}"]`);
       if ((await loc.count()) === 0) return { error: 'Ref not found. Take a new snapshot.' };
-      await loc.first().click({ timeout: ACTION_TIMEOUT });
-      const active = page || p;
-      await settle(active);
-      await guardUrl(active);
+      const active = await runWithPopupTracking(p, () => loc.first().click({ timeout: ACTION_TIMEOUT }));
       return { ok: true, clicked: ref, url: active.url(), screenshot: await takeShot(active) };
     },
 
@@ -399,10 +460,7 @@ export function createBrowserSession({ signal } = {}) {
       if (isStopped()) return { error: 'Browser session is closed' };
       if (mock) return { ok: true, pressed: key, url: 'mock://page', screenshot: null };
       const p = await ensurePage();
-      await p.keyboard.press(key.trim());
-      const active = page || p;
-      await settle(active);
-      await guardUrl(active);
+      const active = await runWithPopupTracking(p, () => p.keyboard.press(key.trim()));
       return { ok: true, pressed: key.trim(), url: active.url(), screenshot: await takeShot(active) };
     },
 
@@ -443,6 +501,7 @@ export function createBrowserSession({ signal } = {}) {
     // Idempotent. Used by the kill switch and at the end of every run.
     async close() {
       closed = true;
+      pendingPopup = null;
       const b = browser;
       browser = null;
       page = null;

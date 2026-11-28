@@ -6,7 +6,7 @@ Sentinel Browser is a hybrid **Solari + Keenable** agent built for the **Agentwa
 
 - **Track:** Browser Agent (T4)
 - **Execution Modes:** Live visual monitoring UI (`npm run dev`) or headless unattended CLI / cron (`npm run run`)
-- **Safety Posture:** Code-enforced guardrails, instant `AbortController` kill switch, live JPEG monitoring, and append-only JSONL audit trails (verified by 15 automated tests)
+- **Safety Posture:** Code-enforced guardrails, instant `AbortController` kill switch, live JPEG monitoring, and append-only JSONL audit trails (verified offline by `npm test`)
 
 ---
 
@@ -16,7 +16,7 @@ Every safety control below runs deterministically in Node.js before an action ex
 
 | Guardrail | Attack / Failure Prevented | Enforced In Code | Automated Test |
 |---|---|---|---|
-| **Irreversible Action Gate (Click + Live DOM)** | Clicking payment, checkout, purchase, delete, donate, or final submit buttons—including SPA nodes that mutate label in place after snapshot | `src/agent/loop.js` (`GATE_RE`) + `src/agent/solari.js` (`inspectRef`) | `tests/approval-gate.test.js`, `tests/hardening.test.js` |
+| **Irreversible Action Gate (Click + Live DOM)** | Clicking payment, checkout, purchase, delete, donate, or final submit buttons—including SPA nodes that mutate label in place after snapshot—without false-positiving on ordinary `<input type="submit" value="Login">` controls | `src/agent/loop.js` (`GATE_RE`) + `src/agent/solari.js` (`inspectRef`) | `tests/approval-gate.test.js`, `tests/hardening.test.js` |
 | **Enter-Key Form Submit Gate** | Bypassing click gates by pressing `Enter` inside a checkout/application form (while still permitting `Enter` on ordinary search inputs) | `src/agent/loop.js` + `src/agent/solari.js` (`inspectActiveElement`) | `tests/hardening.test.js` |
 | **Hard Kill Switch (Mid-Flight Abort)** | Runaway loops or slow/hanging LLM & HTTP calls continuing after STOP; immediately cancels in-flight requests, rejects approvals, and destroys the cloud browser | `src/agent/server.js`, `src/agent/run.js`, `src/agent/loop.js`, `src/agent/llm.js`, `src/agent/keenable.js` (`AbortController`) | `tests/kill-switch.test.js`, `tests/hardening.test.js` |
 | **SSRF & Private Network Firewall** | Navigating or fetching `localhost`, `127.*`, RFC-1918 LAN IPs, AWS/cloud metadata (`169.254.169.254`), IPv6 loopback/ULA, or `file://` / `javascript:` schemes (pre-nav and post-redirect) | `src/agent/solari.js` (`validatePublicUrl`, `guardUrl`) + `src/agent/keenable.js` | `tests/loopback.test.js`, `tests/hardening.test.js` |
@@ -30,7 +30,7 @@ Every safety control below runs deterministically in Node.js before an action ex
 
 1. **Guardrails in Code:** Approval gates (`click` + live DOM + `Enter`), fail-closed unattended CLI mode (`--unattended` auto-denies irreversible gates instead of hanging or guessing), unified SSRF + `ALLOWED_DOMAINS` validation across Solari and Keenable, and prompt-injection isolation.
 2. **Hard Kill Switch:** A 2-step **TERMINATE** switch in the UI and `SIGINT`/`SIGTERM` handler in the CLI trigger an `AbortController` that cancels active LLM/HTTP fetches in milliseconds, closes the ephemeral Solari browser mid-call, and writes a `kill_switch` audit event.
-3. **Live Visual Monitoring:** The React dashboard streams live JPEG frames from Solari after every browser action alongside active URL, phase (`PLAN` → `ACT` → `CHECK` → `DONE`), step counter, live action trace, agent reasoning, model name, token usage, and estimated cost.
+3. **Live Visual Monitoring:** The React dashboard streams live JPEG frames from Solari after every browser action alongside active URL, phase (`PLAN` -> `ACT` -> `CHECK` -> `DONE`), step counter, live action trace, agent reasoning, model name, token usage, and estimated cost.
 4. **Append-Only Audit Trail:** Every run writes one JSON event per line to `traces/run-<timestamp>.jsonl` (`run_start`, `llm_response`, `llm_error`, `tool_call`, `tool_result`, `tool_error`, `gate_triggered`, `approval_requested`, `approval_granted`, `approval_denied`, `injection_suspected`, `kill_switch`, `max_steps`, `finish`, `error`, `run_end`). Base64 screenshots and passwords are stripped before logging.
 
 See [`SAFETY.md`](./SAFETY.md) for the full threat model and enforcement details.
@@ -41,3 +41,95 @@ See [`SAFETY.md`](./SAFETY.md) for the full threat model and enforcement details
 
 ### Prerequisites
 - **Node.js `>= 20.11.0`** (uses native `node:test`, `fetch`, and `AbortSignal.any`)
+
+### 1. Clone & Install (Root + UI)
+
+    git clone <your-repo-url>
+    cd browser-agent
+    npm run setup
+    cp .env.example .env
+
+### 2. Zero-Key Verification (Mock Mode + Guardrail Tests)
+Verify every guardrail, the approval gate, the kill switch, and JSONL trace logging immediately with no API keys:
+
+    # Run the automated guardrail & regression test suite (< 1s, fully offline)
+    npm test
+
+    # Headless CLI demo (hits payment gate, auto-denies cleanly in unattended mode, writes JSONL trace)
+    MOCK_LLM=true MOCK_LLM_DELAY=50 npm run run -- --unattended "Check plans and stop at payment"
+
+    # Live UI demo (open http://localhost:5173)
+    MOCK_LLM=true npm run dev
+
+### 3. Run Real Unattended Browser Tasks
+Add keys to `.env` (keep `MOCK_LLM=false`):
+- `SOLARI_API_KEY` — required for real Solari cloud browser sessions
+- `OPENROUTER_API_KEY` **or** `GEMINI_API_KEY` — at least one LLM key required (OpenRouter primary with automatic Gemini fallback)
+- `KEENABLE_API_KEY` — optional (free keyless `/public` endpoints used automatically if empty)
+
+Start either mode:
+
+    # Option A: Live Visual Monitoring UI (ws://127.0.0.1:8765 + http://localhost:5173)
+    npm run dev
+
+    # Option B: Headless Unattended CLI / Cron (exit codes: 0 done, 2 killed/gate-denied, 1 error)
+    npm run run -- --unattended --max-steps 25 "Open https://books.toscrape.com, navigate to the Travel category, and list the top 5 books with prices and stock status"
+
+---
+
+## Reproducible Sandbox Tasks (Zero Personal Logins)
+
+Judges never need to supply personal accounts. Use these reproducible public targets (also available as one-click templates in the UI):
+
+1. **Storefront Checkout + Approval Gate + Password Redaction (`saucedemo.com`):**
+   > `Open https://www.saucedemo.com, log in with standard_user / secret_sauce, add the cheapest item to the cart, proceed to checkout, and pause for approval before finishing`
+2. **Multi-Page Browsing & Extraction (`books.toscrape.com`):**
+   > `Open https://books.toscrape.com, navigate to the Travel category, and list the top 5 books with prices and stock status`
+3. **Hybrid Fast Web Research (`news.ycombinator.com`):**
+   > `Search Hacker News for top AI agent posts today and summarize the top 5 with links`
+
+*(Tip: set `ALLOWED_DOMAINS=saucedemo.com,books.toscrape.com,news.ycombinator.com` in `.env` to hard-lock the agent to sandbox hosts.)*
+
+---
+
+## API Keys & Estimated Cost Per Run
+
+| Service | Required? | Tier / Notes | Estimated Cost / Run |
+|---|---|---|---|
+| **OpenRouter** (`deepseek/deepseek-v4-flash:free`) | Primary LLM (or use Gemini) | Free tier (`:free` models work at $0 balance, up to 50 req/day) | **$0.00** |
+| **Google AI Studio** (`gemini-2.5-flash`) | Fallback LLM (or primary) | Free tier available; paid estimate ~$0.30 / 1M tokens | **$0.00** (free) / **~$0.003–$0.01** (paid) |
+| **Solari** (`@solarisdk/browser`) | Required for live browser | Ephemeral cloud Playwright session closed on run end/kill | Per Solari plan (1 short session) |
+| **Keenable** (`api.keenable.ai`) | Optional | Keyless `/public` endpoints work free (rate-limited per IP) | **$0.00** |
+
+---
+
+## Build & Test Commands
+
+    npm test        # Run all automated guardrail, SSRF, kill-switch, and WebSocket security tests
+    npm run build   # Verify TypeScript + Vite production UI build
+    npm run lint    # Run Oxlint on the React frontend
+
+---
+
+## Repository Map
+
+- `src/agent/server.js` — Loopback WebSocket hub (`Origin` + `AGENT_SHARED_TOKEN` auth, `AbortController` kill switch)
+- `src/agent/run.js` — Headless unattended CLI / cron runner (`--unattended`, `--max-steps`, `--json`, `SIGINT`/`SIGTERM` kill)
+- `src/agent/loop.js` — Observe-decide-act loop, live-DOM + `Enter` approval gates, prompt-injection wrapper, context pruner, JSONL audit trail
+- `src/agent/solari.js` — Solari cloud browser wrapper, viewport-aware snapshot + `<select>` options, popup tracking, shared SSRF/domain validator
+- `src/agent/keenable.js` — Keenable `web_search` / `read_page` client with SSRF + `ALLOWED_DOMAINS` parity and abort support
+- `src/agent/llm.js` — OpenRouter primary + Gemini fallback client with `AbortSignal`, timeouts, and fail-closed config
+- `src/ui/` — React + TypeScript + Vite live monitoring dashboard
+- [`SAFETY.md`](./SAFETY.md) — Detailed guardrail specifications and threat model
+- [`AGENT.md`](./AGENT.md) — Architecture, tool schemas, permissions, and models
+- [`tests/`](./tests/README.md) — Automated guardrail & Trap Pack verification suite
+- [`traces/`](./traces/README.md) — Real end-to-end JSONL run logs
+
+---
+
+## Honest Limits & Known Failure Modes
+
+- **DOM-ref actions only (no vision clicking):** Screenshots stream to the UI for live monitoring, while clicks/typing use DOM refs (`r1..r60`). Canvas/WebGL UIs and cross-origin `<iframe>` payment embeds cannot be interacted with directly.
+- **No persistent personal logins or CAPTCHA bypass:** Ephemeral sandboxes never touch local Chrome profiles or cookies. Sites behind CAPTCHAs, SMS/email OTPs, or anti-bot walls cause the agent to stop and report the blocker cleanly.
+- **Viewport element cap:** `snapshot()` indexes up to 60 visible interactive elements per viewport; dense pages require scrolling and re-snapshotting.
+- **English label-based approval heuristic:** `GATE_RE` catches English payment, checkout, deletion, and submission controls (including live SPA mutations and `Enter` submits), while non-English or icon-only buttons without `aria-label` text still depend on the model calling `request_approval`.
