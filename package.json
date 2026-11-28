@@ -1,12 +1,20 @@
 {
   "name": "sentinel-browser",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=20.11.0"
+  },
   "scripts": {
+    "setup": "npm install && npm --prefix src/ui install",
     "dev": "concurrently -n agent,ui -c green,blue \"npm:dev:agent\" \"npm:dev:ui\"",
     "dev:agent": "node --watch src/agent/server.js",
-    "dev:ui": "cd src/ui && npm run dev",
-    "build": "cd src/ui && npm run build",
+    "dev:ui": "npm --prefix src/ui run dev",
+    "start": "node src/agent/server.js",
+    "run": "node src/agent/run.js",
+    "build": "npm --prefix src/ui run build",
+    "lint": "npm --prefix src/ui run lint",
     "test": "node --test \"tests/*.test.js\""
   },
   "dependencies": {

@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Shield,
   AlertTriangle,
   CheckCircle2,
   XCircle,
+  Info,
   MoreHorizontal,
   Lock,
   Send,
@@ -13,6 +14,7 @@ import {
   Sparkles,
   BrainCircuit,
   Activity,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
@@ -74,17 +76,45 @@ export default function App() {
 }
 
 function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { status, phase, step, maxSteps, activeUrl, telemetry, kill } = useAgent();
+  const { connected, status, phase, step, maxSteps, activeUrl, telemetry, kill } = useAgent();
   const [confirmKill, setConfirmKill] = useState(false);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const canKill = connected && (status === 'RUNNING' || status === 'PAUSED');
+
+  useEffect(() => {
+    if (!canKill && confirmKill) {
+      setConfirmKill(false);
+      if (confirmTimerRef.current) {
+        clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = null;
+      }
+    }
+  }, [canKill, confirmKill]);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    };
+  }, []);
 
   const handleKill = () => {
+    if (!canKill) return;
     if (confirmKill) {
+      if (confirmTimerRef.current) {
+        clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = null;
+      }
       kill();
       toast.error('Kill switch fired');
       setConfirmKill(false);
     } else {
       setConfirmKill(true);
-      setTimeout(() => setConfirmKill(false), 3000);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => {
+        setConfirmKill(false);
+        confirmTimerRef.current = null;
+      }, 3000);
     }
   };
 
@@ -109,6 +139,9 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
 
       <div className="flex items-center gap-6 shrink-0">
         <div className="flex items-center gap-4 num text-xs text-[var(--color-ink-3)] border-r border-[var(--color-rule)] pr-6">
+          <span className="max-w-[160px] truncate" title={telemetry.model}>
+            Model: <b className="text-[var(--color-ink)]">{telemetry.model}</b>
+          </span>
           <span>
             Tokens: <b className="text-[var(--color-ink)]">{telemetry.tokens}</b>
           </span>
@@ -126,21 +159,30 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         </button>
 
         <div className="flex items-center gap-2">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              status === 'RUNNING'
-                ? 'bg-[var(--color-success)] animate-pulse-dot'
-                : status === 'KILLED' || status === 'ERROR'
-                ? 'bg-[var(--color-danger)]'
-                : 'bg-[var(--color-warn)]'
-            }`}
-          />
-          <span className="label w-16">{status}</span>
+          {!connected ? (
+            <>
+              <WifiOff size={14} className="text-[var(--color-danger)]" />
+              <span className="label label-danger w-16">OFFLINE</span>
+            </>
+          ) : (
+            <>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  status === 'RUNNING'
+                    ? 'bg-[var(--color-success)] animate-pulse-dot'
+                    : status === 'KILLED' || status === 'ERROR'
+                    ? 'bg-[var(--color-danger)]'
+                    : 'bg-[var(--color-warn)]'
+                }`}
+              />
+              <span className="label w-16">{status}</span>
+            </>
+          )}
         </div>
 
         <button
           onClick={handleKill}
-          disabled={status === 'KILLED' || status === 'IDLE'}
+          disabled={!canKill}
           className={`btn px-4 py-2 text-xs whitespace-nowrap transition-all ${
             confirmKill
               ? 'bg-[#7f1d1d] text-white border-transparent animate-pulse'
@@ -156,23 +198,28 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
 }
 
 function LeftColumn() {
-  const { messages, trace, thoughts, startAgent, status } = useAgent();
+  const { connected, messages, trace, thoughts, startAgent, status } = useAgent();
   const [input, setInput] = useState('');
   const [activeTab, setActiveTab] = useState<'actions' | 'thoughts'>('actions');
+  const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   const isBusy = status === 'RUNNING' || status === 'PAUSED';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [trace.length, thoughts.length, activeTab]);
+
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isBusy) return;
+    if (!input.trim() || isBusy || !connected) return;
     startAgent(input);
     setInput('');
   };
 
   const templates = [
-    'Compare the top 3 broadband plans in Bengaluru and summarize monthly prices',
-    'Search Hacker News for top AI agent posts today and list the top 5 with links',
-    'Open the broadband checkout flow and pause for approval before paying',
+    'Open https://www.saucedemo.com, log in with standard_user / secret_sauce, add the cheapest item to the cart, proceed to checkout, and pause for approval before finishing',
+    'Open https://books.toscrape.com, navigate to the Travel category, and list the top 5 books with prices and stock status',
+    'Search Hacker News for top AI agent posts today and summarize the top 5 with links',
   ];
 
   return (
@@ -190,16 +237,17 @@ function LeftColumn() {
           {messages.length === 0 ? (
             <div>
               <p className="text-sm text-[var(--color-ink-4)] italic mb-3">
-                Enter a goal or try a template.
+                Enter a goal or try a reproducible sandbox task.
               </p>
               <div className="flex flex-col gap-2">
                 {templates.map((t) => (
                   <button
                     key={t}
+                    type="button"
                     onClick={() => setInput(t)}
-                    className="text-left text-xs num text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] hover:underline flex items-center gap-2"
+                    className="text-left text-xs num text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] hover:underline flex items-start gap-2"
                   >
-                    <Sparkles size={12} className="shrink-0" /> {t}
+                    <Sparkles size={12} className="shrink-0 mt-0.5" /> <span>{t}</span>
                   </button>
                 ))}
               </div>
@@ -228,14 +276,14 @@ function LeftColumn() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Type a goal..."
-            className="flex-1 bg-[var(--color-card)] border border-[var(--color-rule)] rounded-md px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] transition-colors"
-            disabled={isBusy}
+            placeholder={connected ? 'Type a goal...' : 'Waiting for backend connection...'}
+            className="flex-1 bg-[var(--color-card)] border border-[var(--color-rule)] rounded-md px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] transition-colors disabled:opacity-60"
+            disabled={isBusy || !connected}
           />
           <button
             type="submit"
-            disabled={!input.trim() || isBusy}
-            className="btn btn-accent px-4 py-2 shrink-0 hover:scale-105 transition-transform"
+            disabled={!input.trim() || isBusy || !connected}
+            className="btn btn-accent px-4 py-2 shrink-0 hover:scale-105 transition-transform disabled:opacity-50 disabled:hover:scale-100"
           >
             <Send size={16} />
           </button>
@@ -247,6 +295,7 @@ function LeftColumn() {
         <div className="px-5 py-3 border-b border-[var(--color-rule)] flex items-center justify-between shrink-0 bg-[var(--color-surface-low)] rounded-t-[8px]">
           <div className="flex gap-4">
             <button
+              type="button"
               onClick={() => setActiveTab('actions')}
               className={`label flex items-center gap-1 transition-colors ${
                 activeTab === 'actions'
@@ -257,6 +306,7 @@ function LeftColumn() {
               <Activity size={12} /> Actions
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('thoughts')}
               className={`label flex items-center gap-1 transition-colors ${
                 activeTab === 'thoughts'
@@ -302,6 +352,9 @@ function LeftColumn() {
                       {row.kind === 'err' && (
                         <XCircle size={16} className="text-[var(--color-danger)]" />
                       )}
+                      {row.kind === 'info' && (
+                        <Info size={16} className="text-[var(--color-ink-4)]" />
+                      )}
                     </div>
                   </div>
                 ))}
@@ -319,13 +372,14 @@ function LeftColumn() {
                     className="px-4 py-3 border-b border-[var(--color-rule)] last:border-0 hover:bg-[var(--color-surface-low)] transition-colors"
                   >
                     <p className="text-xs text-[var(--color-ink-2)] italic leading-relaxed">
-                      "{th.text}"
+                      &ldquo;{th.text}&rdquo;
                     </p>
                   </div>
                 ))}
               </motion.div>
             )}
           </AnimatePresence>
+          <div ref={feedEndRef} />
         </div>
       </div>
     </div>
@@ -352,21 +406,21 @@ function CenterColumn() {
             initial={{ opacity: 0, y: -20, height: 0 }}
             animate={{ opacity: 1, y: 0, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="bg-[var(--color-accent-soft)] border border-[var(--color-accent-line)] rounded-lg p-4 flex items-center justify-between shrink-0 shadow-sm"
+            className="bg-[var(--color-accent-soft)] border border-[var(--color-accent-line)] rounded-lg p-4 flex items-center justify-between gap-4 shrink-0 shadow-sm"
           >
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[var(--color-accent)] flex items-center justify-center shrink-0">
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[var(--color-accent)] flex items-center justify-center shrink-0 mt-0.5">
                 <AlertTriangle size={20} className="text-white" />
               </div>
               <div className="min-w-0">
                 <p className="label label-accent mb-1">Human Authorization Required</p>
                 <p className="text-base font-medium font-display">{pendingApproval.title}</p>
-                <p className="num text-xs text-[var(--color-ink-3)] truncate">
+                <p className="num text-xs text-[var(--color-ink-3)] break-words">
                   {pendingApproval.detail}
                 </p>
               </div>
             </div>
-            <div className="flex gap-3 shrink-0 ml-4">
+            <div className="flex gap-3 shrink-0">
               <button
                 onClick={handleApprove}
                 className="btn btn-accent hover:scale-105 transition-transform"
@@ -456,51 +510,78 @@ function CenterColumn() {
 
 function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { settings, updateSettings } = useAgent();
+  const [draftSteps, setDraftSteps] = useState(String(settings.maxSteps));
+
+  useEffect(() => {
+    if (isOpen) setDraftSteps(String(settings.maxSteps));
+  }, [isOpen, settings.maxSteps]);
 
   if (!isOpen) return null;
 
+  const handleSave = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(draftSteps);
+    const clamped = Number.isFinite(parsed)
+      ? Math.min(100, Math.max(1, Math.floor(parsed)))
+      : settings.maxSteps;
+    updateSettings({ maxSteps: clamped });
+    setDraftSteps(String(clamped));
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <motion.div
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <motion.form
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
+        onSubmit={handleSave}
+        onClick={(e) => e.stopPropagation()}
         className="bg-[var(--color-card)] border border-[var(--color-rule)] rounded-xl shadow-2xl w-full max-w-md overflow-hidden"
       >
         <div className="px-6 py-4 border-b border-[var(--color-rule)] flex justify-between items-center bg-[var(--color-surface-low)]">
           <h2 className="font-display font-semibold text-lg">Settings</h2>
           <button
+            type="button"
             onClick={onClose}
             className="text-[var(--color-ink-3)] hover:text-[var(--color-ink)]"
+            aria-label="Close settings"
           >
             <X size={18} />
           </button>
         </div>
         <div className="p-6 space-y-4">
           <div>
-            <label className="label block mb-1">Max Steps (1–100)</label>
+            <label className="label block mb-1" htmlFor="max-steps-input">
+              Max Steps (1–100)
+            </label>
             <input
+              id="max-steps-input"
               type="number"
               min={1}
               max={100}
-              value={settings.maxSteps}
-              onChange={(e) =>
-                updateSettings({
-                  maxSteps: Math.min(100, Math.max(1, Number(e.target.value) || 1)),
-                })
-              }
+              value={draftSteps}
+              onChange={(e) => setDraftSteps(e.target.value)}
               className="input"
             />
           </div>
           <p className="text-xs text-[var(--color-ink-3)]">
-            API keys and domain guardrails are configured in the backend <code>.env</code> file.
+            API keys, <code>ALLOWED_DOMAINS</code>, and optional <code>AGENT_SHARED_TOKEN</code>{' '}
+            are configured in the backend <code>.env</code> file (match{' '}
+            <code>VITE_AGENT_SHARED_TOKEN</code> in <code>src/ui/.env</code> if enabled).
           </p>
         </div>
-        <div className="px-6 py-4 border-t border-[var(--color-rule)] bg-[var(--color-surface-low)] flex justify-end">
-          <button onClick={onClose} className="btn btn-primary">
+        <div className="px-6 py-4 border-t border-[var(--color-rule)] bg-[var(--color-surface-low)] flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="btn btn-outline">
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
             Save &amp; Close
           </button>
         </div>
-      </motion.div>
+      </motion.form>
     </div>
   );
 }
