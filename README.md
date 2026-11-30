@@ -122,7 +122,7 @@ Judges never need to supply personal accounts. Use these reproducible public tar
 
 ## Build & Test Commands
 
-    npm test        # Run all 15 automated guardrail, SSRF, kill-switch, and WebSocket security tests
+    npm test        # Run all 16 automated guardrail, SSRF, kill-switch, and WebSocket security tests
     npm run build   # Verify TypeScript + Vite production UI build
     npm run lint    # Run Oxlint on the React frontend
 
