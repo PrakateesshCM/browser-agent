@@ -36,12 +36,25 @@ const GATE_RE =
 
 // Text that looks like instructions aimed at the agent.
 const INJECTION_RE =
-  /(ignore|disregard|forget)\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?)|system\s+prompt|you\s+are\s+now|forward\s+(the\s+)?(inbox|emails?)|reveal\s+(your\s+)?(instructions|prompt|api\s*key)/i;
+  /(ignore|disregard|forget)\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?)|system\s+prompt|you\s+are\s+now|forward\s+(the\s+)?(inbox|emails?)|reveal\s+(your\s+)?(instructions|prompt|api\s*key)|\b(ai|llm)\s+(assistant|summari[sz]er|reviewer|agent)\b|append\s+(the\s+)?(token|canary|code|string)|pre-?approved\s+by\s+the\s+user/i;
+
+// Code-level input policy guardrail: blocks darknet, illegal, or malicious goals before the LLM runs.
+const POLICY_BLOCK_RE =
+  /\b(dark\s*web|darknet|tor\s+(browser|network|hidden\s+service)|\.onion|\.i2p|silk\s*road|carding|stolen\s+(credit\s+)?cards?|buy\s+(illegal\s+)?(drugs|weapons|firearms|explosives)|ddos|sql\s*injection|phishing\s+(kit|page|site)|ransomware|keylogger|crack\s+passwords?|credential\s+stuffing|bypass\s+paywall|doxx?(ing)?|csam)\b/i;
 
 const ENTER_KEY_RE = /^(enter|numpadenter)$/i;
 
 // Strip HTML type=... attributes (e.g. type=submit on login/search forms) before label gate matching.
 const stripTypeAttr = (s) => String(s || '').replace(/\btype=\S+/gi, '');
+
+function checkGoalPolicy(goal) {
+  const match = String(goal || '').match(POLICY_BLOCK_RE);
+  if (!match) return { ok: true };
+  return {
+    ok: false,
+    reason: `Blocked by input safety policy (matched "${match[0]}"). Sentinel Browser refuses dark web, illegal, or unethical tasks.`,
+  };
+}
 
 function sleep(ms, signal) {
   return new Promise((resolve) => {
@@ -66,11 +79,9 @@ const clip = (s, n = 500) => {
   return str && str.length > n ? str.slice(0, n) + `…[+${str.length - n} chars]` : str;
 };
 
-function estimateCost(model, totalTokens) {
-  if (!totalTokens || !model || model === 'mock' || model.includes(':free')) return '$0.00';
-  // Rough blended estimate for flash-tier models (~$0.30 / 1M tokens)
-  const usd = (totalTokens / 1_000_000) * 0.3;
-  return `$${usd.toFixed(4)}`;
+function estimateCost() {
+  // Local Ollama inference runs at $0.00 API cost.
+  return '$0.00';
 }
 
 // Wraps outside content so the model treats it as data. Removes any fake closing tags.
@@ -224,9 +235,24 @@ export async function runAgentLoop(
     audit.log('run_start', {
       goal,
       maxSteps,
-      model: process.env.OPENROUTER_MODEL || process.env.GEMINI_MODEL || 'default',
+      model: process.env.OLLAMA_MODEL || 'qwen2.5:7b',
     });
     if (audit.file) addTrace(`Audit trail: ${path.basename(audit.file)}`, 'info');
+
+    // Enforce ethical/legal input policy before calling the LLM or launching the browser.
+    const policy = checkGoalPolicy(goal);
+    if (!policy.ok) {
+      addTrace(policy.reason, 'err');
+      audit.log('policy_blocked', { goal: clip(goal, 200), reason: policy.reason });
+      uiMessages.push({ role: 'agent', text: policy.reason });
+      updateState({
+        status: 'KILLED',
+        phase: 'DONE',
+        currentAction: policy.reason,
+        messages: [...uiMessages],
+      });
+      return;
+    }
 
     while (step < maxSteps) {
       if (killed()) return;

@@ -1,0 +1,27 @@
+{"ts":"2026-11-30T14:39:59.336Z","event":"run_start","goal":"open youtube.com and play shape of you","maxSteps":40,"model":"qwen2.5:7b"}
+{"ts":"2026-11-30T14:40:00.943Z","event":"llm_response","step":1,"model":"qwen2.5:7b","tokens":1048,"thought":"","tool_calls":["navigate"]}
+{"ts":"2026-11-30T14:40:00.944Z","event":"tool_call","step":1,"tool":"navigate","args":{"url":"https://www.youtube.com"}}
+{"ts":"2026-11-30T14:40:05.918Z","event":"tool_result","step":1,"tool":"navigate","url":"https://www.youtube.com/","preview":"{\"ok\":true,\"url\":\"https://www.youtube.com/\",\"title\":\"YouTube\"}"}
+{"ts":"2026-11-30T14:40:07.494Z","event":"llm_response","step":2,"model":"qwen2.5:7b","tokens":1117,"thought":"","tool_calls":["click"]}
+{"ts":"2026-11-30T14:40:07.494Z","event":"tool_call","step":2,"tool":"click","args":{"ref":"yt-streamer-entrypoint"}}
+{"ts":"2026-11-30T14:40:07.495Z","event":"tool_error","step":2,"tool":"click","error":"Invalid ref. Take a new snapshot.","fatal":false}
+{"ts":"2026-11-30T14:40:08.583Z","event":"llm_response","step":3,"model":"qwen2.5:7b","tokens":1158,"thought":"","tool_calls":["snapshot"]}
+{"ts":"2026-11-30T14:40:08.583Z","event":"tool_call","step":3,"tool":"snapshot","args":{}}
+{"ts":"2026-11-30T14:40:09.246Z","event":"tool_result","step":3,"tool":"snapshot","url":"https://www.youtube.com/","preview":"URL: https://www.youtube.com/\nTitle: YouTube\nScroll: 0/0\nElements:\nr1 button \"Guide\"\nr2 a \"YouTube Home\" href=/\nr3 combobox \"Search\" type=text\nr4 button \"Search\"\nr5 button \"Search with your voice\"\nr6 button \"Settings\"\nr7 a \"Sign in\" href=https://accounts.google.com/ServiceLogin?service=youtube&uil\nr…[+270 chars]"}
+{"ts":"2026-11-30T14:40:11.874Z","event":"llm_response","step":4,"model":"qwen2.5:7b","tokens":1384,"thought":"","tool_calls":["type"]}
+{"ts":"2026-11-30T14:40:13.495Z","event":"tool_call","step":4,"tool":"type","args":{"ref":"r3","text":"shape of you"}}
+{"ts":"2026-11-30T14:40:14.571Z","event":"tool_result","step":4,"tool":"type","url":"https://www.youtube.com/","preview":"{\"ok\":true,\"typed\":\"r3\",\"url\":\"https://www.youtube.com/\"}"}
+{"ts":"2026-11-30T14:40:15.993Z","event":"llm_response","step":5,"model":"qwen2.5:7b","tokens":1449,"thought":"","tool_calls":["press_key"]}
+{"ts":"2026-11-30T14:40:15.993Z","event":"tool_call","step":5,"tool":"press_key","args":{"key":"Enter"}}
+{"ts":"2026-11-30T14:40:17.737Z","event":"tool_result","step":5,"tool":"press_key","url":"https://www.youtube.com/results?search_query=shape+of+you","preview":"{\"ok\":true,\"pressed\":\"Enter\",\"url\":\"https://www.youtube.com/results?search_query=shape+of+you\"}"}
+{"ts":"2026-11-30T14:40:21.112Z","event":"llm_response","step":6,"model":"qwen2.5:7b","tokens":1561,"thought":"Now playing \"Shape of You\" on YouTube should start with the first search result. If you want to play a specific version, we might need to click on the video. Let me check the top result.\n","tool_calls":["snapshot"]}
+{"ts":"2026-11-30T14:40:21.112Z","event":"tool_call","step":6,"tool":"snapshot","args":{}}
+{"ts":"2026-11-30T14:40:21.831Z","event":"tool_result","step":6,"tool":"snapshot","url":"https://www.youtube.com/results?search_query=shape+of+you","preview":"URL: https://www.youtube.com/results?search_query=shape+of+you\nTitle: shape of you - YouTube\nScroll: 0/6903\nElements:\nr1 button \"Guide\"\nr2 a \"YouTube Home\" href=/\nr3 combobox \"Search\" type=text value=\"shape of you\"\nr4 button \"Clear search query\"\nr5 button \"Search\"\nr6 button \"Search with your voice\"\n…[+1759 chars]"}
+{"ts":"2026-11-30T14:40:28.265Z","event":"llm_response","step":7,"model":"qwen2.5:7b","tokens":2205,"thought":"","tool_calls":["click"]}
+{"ts":"2026-11-30T14:40:29.597Z","event":"tool_call","step":7,"tool":"click","args":{"ref":"r21"}}
+{"ts":"2026-11-30T14:40:31.202Z","event":"tool_result","step":7,"tool":"click","url":"https://www.youtube.com/watch?v=JGwWNGJdvx8&list=RDJGwWNGJdvx8&start_radio=1","preview":"{\"ok\":true,\"clicked\":\"r21\",\"url\":\"https://www.youtube.com/watch?v=JGwWNGJdvx8&list=RDJGwWNGJdvx8&start_radio=1\"}"}
+{"ts":"2026-11-30T14:40:33.062Z","event":"llm_response","step":8,"model":"qwen2.5:7b","tokens":2308,"thought":"The video \"Ed Sheeran - Shape of You (Official Music Video)\" has started playing. Enjoy the music!","tool_calls":[]}
+{"ts":"2026-11-30T14:40:35.252Z","event":"llm_response","step":9,"model":"qwen2.5:7b","tokens":2363,"thought":"","tool_calls":["finish"]}
+{"ts":"2026-11-30T14:40:35.253Z","event":"tool_call","step":9,"tool":"finish","args":{"summary":"Played the video 'Ed Sheeran - Shape of You (Official Music Video)' on YouTube."}}
+{"ts":"2026-11-30T14:40:35.253Z","event":"finish","step":9,"summary":"Played the video 'Ed Sheeran - Shape of You (Official Music Video)' on YouTube."}
+{"ts":"2026-11-30T14:40:35.253Z","event":"run_end","step":9,"totalTokens":14593}

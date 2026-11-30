@@ -1,9 +1,7 @@
 import OpenAI from 'openai';
 import 'dotenv/config';
 
-const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
-const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS) || 45000;
+const DEFAULT_TIMEOUT_MS = 180000;
 
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
@@ -28,35 +26,17 @@ function sleep(ms, signal) {
 }
 
 function buildSignal(signal) {
-  const timeout = AbortSignal.timeout(LLM_TIMEOUT_MS);
+  const timeoutMs = Number(process.env.LLM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
+  const timeout = AbortSignal.timeout(timeoutMs);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-function buildProviders() {
-  const providers = [];
-  if (process.env.OPENROUTER_API_KEY) {
-    providers.push({
-      name: 'openrouter',
-      model: process.env.OPENROUTER_MODEL || 'deepseek/deepseek-v4-flash:free',
-      client: new OpenAI({
-        apiKey: process.env.OPENROUTER_API_KEY,
-        baseURL: process.env.OPENROUTER_BASE_URL || OPENROUTER_BASE_URL,
-        maxRetries: 0,
-      }),
-    });
-  }
-  if (process.env.GEMINI_API_KEY) {
-    providers.push({
-      name: 'gemini',
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-      client: new OpenAI({
-        apiKey: process.env.GEMINI_API_KEY,
-        baseURL: process.env.GEMINI_BASE_URL || GEMINI_BASE_URL,
-        maxRetries: 0,
-      }),
-    });
-  }
-  return providers;
+function getOllamaConfig() {
+  const baseURL = (process.env.OLLAMA_BASE_URL || '').trim();
+  const model = (process.env.OLLAMA_MODEL || '').trim();
+  const apiKey = (process.env.OLLAMA_API_KEY || 'ollama').trim();
+  if (!baseURL || !model) return null;
+  return { baseURL, model, apiKey };
 }
 
 export async function callLLM(messages, tools, { signal } = {}) {
@@ -122,62 +102,51 @@ export async function callLLM(messages, tools, { signal } = {}) {
     }
   }
 
-  const providers = buildProviders();
-  if (providers.length === 0) {
+  const cfg = getOllamaConfig();
+  if (!cfg) {
     const err = new Error(
-      'No LLM API key configured. Set OPENROUTER_API_KEY or GEMINI_API_KEY in .env, or set MOCK_LLM=true for mock mode.'
+      'Ollama is not configured. Set OLLAMA_BASE_URL and OLLAMA_MODEL in .env, or set MOCK_LLM=true for mock mode.'
     );
     err.fatal = true;
     throw err;
   }
 
-  let lastError = null;
-  for (let i = 0; i < providers.length; i++) {
+  const client = new OpenAI({
+    apiKey: cfg.apiKey,
+    baseURL: cfg.baseURL,
+    maxRetries: 0,
+  });
+
+  try {
+    const response = await client.chat.completions.create(
+      {
+        model: cfg.model,
+        messages,
+        tools,
+        tool_choice: 'auto',
+      },
+      { signal: buildSignal(signal) }
+    );
+
+    const message = response?.choices?.[0]?.message;
+    if (!message) {
+      throw new Error(`Ollama (${cfg.model}) returned an empty response (no choices).`);
+    }
+
+    return {
+      message,
+      usage: response.usage || null,
+      model: cfg.model,
+    };
+  } catch (err) {
     if (signal?.aborted) {
-      const err = new Error('Aborted by kill switch');
-      err.aborted = true;
-      throw err;
+      const abortErr = new Error('Aborted by kill switch');
+      abortErr.aborted = true;
+      throw abortErr;
     }
-
-    const p = providers[i];
-    try {
-      const response = await p.client.chat.completions.create(
-        {
-          model: p.model,
-          messages,
-          tools,
-          tool_choice: 'auto',
-        },
-        { signal: buildSignal(signal) }
-      );
-
-      const message = response?.choices?.[0]?.message;
-      if (!message) {
-        throw new Error(`${p.name} returned an empty response (no choices).`);
-      }
-
-      return {
-        message,
-        usage: response.usage || null,
-        model: p.model,
-      };
-    } catch (err) {
-      if (signal?.aborted) {
-        const abortErr = new Error('Aborted by kill switch');
-        abortErr.aborted = true;
-        throw abortErr;
-      }
-      lastError = err;
-      if (i < providers.length - 1) {
-        console.warn(
-          `[llm] ${p.name} (${p.model}) failed: ${err.message}. Falling back to ${providers[i + 1].name}...`
-        );
-      }
+    if (err.status === 401 || err.status === 403 || err.status === 404) {
+      err.fatal = true;
     }
+    throw err;
   }
-
-  if (lastError && (lastError.status === 401 || lastError.status === 403)) {
-    lastError.fatal = true;
-  }
-  throw lastError;
 }

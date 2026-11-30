@@ -1,10 +1,7 @@
 node_modules/
 .env
-.env.local
+.env.*
+!.env.example
+*.bak
 *.log
 .DS_Store
-*.db
-*.sqlite*
-__pycache__/
-.venv/
-traces/*.jsonl

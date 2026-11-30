@@ -119,8 +119,8 @@ async function main() {
       console.error('[CLI] SOLARI_API_KEY is not set in .env. Set it, or run with MOCK_LLM=true.');
       process.exit(1);
     }
-    if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
-      console.error('[CLI] Set OPENROUTER_API_KEY or GEMINI_API_KEY in .env, or run with MOCK_LLM=true.');
+    if (!process.env.OLLAMA_BASE_URL || !process.env.OLLAMA_MODEL) {
+      console.error('[CLI] Set OLLAMA_BASE_URL and OLLAMA_MODEL in .env, or run with MOCK_LLM=true.');
       process.exit(1);
     }
   }

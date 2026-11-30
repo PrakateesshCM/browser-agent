@@ -380,25 +380,25 @@ test('keenable enforces SSRF blocking and ALLOWED_DOMAINS parity', async () => {
   }
 });
 
-test('callLLM fails fatally when MOCK_LLM=false and no LLM API keys are configured', async () => {
+test('callLLM fails fatally when MOCK_LLM=false and Ollama is not configured', async () => {
   const prevMock = process.env.MOCK_LLM;
-  const prevOpenRouter = process.env.OPENROUTER_API_KEY;
-  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevBase = process.env.OLLAMA_BASE_URL;
+  const prevModel = process.env.OLLAMA_MODEL;
 
   process.env.MOCK_LLM = 'false';
-  delete process.env.OPENROUTER_API_KEY;
-  delete process.env.GEMINI_API_KEY;
+  delete process.env.OLLAMA_BASE_URL;
+  delete process.env.OLLAMA_MODEL;
 
   try {
     await assert.rejects(
       () => callLLM([{ role: 'user', content: 'hi' }], []),
-      (err) => err?.fatal === true && /No LLM API key configured/i.test(err.message)
+      (err) => err?.fatal === true && /Ollama is not configured/i.test(err.message)
     );
   } finally {
     if (prevMock !== undefined) process.env.MOCK_LLM = prevMock;
     else delete process.env.MOCK_LLM;
-    if (prevOpenRouter !== undefined) process.env.OPENROUTER_API_KEY = prevOpenRouter;
-    if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+    if (prevBase !== undefined) process.env.OLLAMA_BASE_URL = prevBase;
+    if (prevModel !== undefined) process.env.OLLAMA_MODEL = prevModel;
   }
 });
 

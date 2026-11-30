@@ -46,6 +46,9 @@ export function validatePublicUrl(rawUrl) {
   if (PRIVATE_HOST_RE.test(u.hostname)) {
     return { ok: false, error: 'Private or local addresses are not allowed.' };
   }
+  if (/\.(onion|i2p)$/i.test(u.hostname)) {
+    return { ok: false, error: 'Darknet (.onion / .i2p) addresses are not allowed.' };
+  }
   if (!hostAllowed(u.href)) {
     return { ok: false, error: `Domain not allowed. Allowed: ${allowedHosts().join(', ')}` };
   }
@@ -139,7 +142,15 @@ function pageSnapshot() {
       const parent = node.parentElement;
       if (!parent || SKIP_TAGS.has(parent.tagName)) continue;
       const cs = getComputedStyle(parent);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      const fontSize = parseFloat(cs.fontSize) || 0;
+      if (
+        cs.display === 'none' ||
+        cs.visibility === 'hidden' ||
+        cs.opacity === '0' ||
+        fontSize < 2
+      ) {
+        continue;
+      }
       range.selectNodeContents(node);
       const rect = range.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) continue;

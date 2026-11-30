@@ -217,7 +217,7 @@ wss.on('connection', (ws) => {
         if (state.status === 'RUNNING' || state.status === 'PAUSED') return;
         if (typeof msg.goal !== 'string' || !msg.goal.trim()) return;
 
-        // Real runs need Solari + at least one LLM key. MOCK_LLM=true allows a UI-only demo.
+        // Real runs need Solari + local Ollama configured. MOCK_LLM=true allows a UI-only demo.
         if (process.env.MOCK_LLM !== 'true') {
           if (!process.env.SOLARI_API_KEY) {
             updateState({
@@ -225,10 +225,10 @@ wss.on('connection', (ws) => {
             });
             return;
           }
-          if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
+          if (!process.env.OLLAMA_BASE_URL || !process.env.OLLAMA_MODEL) {
             updateState({
               currentAction:
-                'No LLM key set in .env. Set OPENROUTER_API_KEY or GEMINI_API_KEY, or use MOCK_LLM=true.',
+                'Ollama is not configured in .env. Set OLLAMA_BASE_URL and OLLAMA_MODEL, or use MOCK_LLM=true.',
             });
             return;
           }
